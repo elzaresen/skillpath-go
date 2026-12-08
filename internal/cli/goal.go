@@ -31,24 +31,15 @@ func (a *app) goalCmd() *cobra.Command {
 			text := strings.Join(args, " ")
 			k := planner.GoalKind(kind)
 			if kind == "" {
-				k = planner.GoalRole
-				if _, err := a.graph.Find(text); err == nil {
-					k = planner.GoalStack
-				}
-			}
-			if !k.Valid() {
-				return fmt.Errorf("--kind must be role, project or stack")
-			}
-			p.Goal = planner.Goal{Kind: k, Text: text}
-			if err := a.store.UpdateProfile(ctx, p); err != nil {
-				return err
+				k = a.svc.GoalKindFor(text)
 			}
 			// The old analysis no longer applies; the next gap/replan recomputes it.
-			if err := a.store.ReplaceTargets(ctx, p.ID, nil); err != nil {
+			hasPath, err := a.svc.SetGoal(ctx, &p, planner.Goal{Kind: k, Text: text})
+			if err != nil {
 				return err
 			}
 			fmt.Fprintf(a.out, "Goal set: %s\n", goalString(p.Goal))
-			if steps, err := a.store.Steps(ctx, p.ID); err == nil && len(steps) > 0 {
+			if hasPath {
 				fmt.Fprintln(a.out, "You already have a path. Run `skillpath replan` to update it; completed steps are kept.")
 			} else {
 				fmt.Fprintln(a.out, "Next: `skillpath gap` to see what's missing.")
@@ -179,44 +170,12 @@ func (a *app) override(ctx context.Context, name string, action planner.Override
 	return nil
 }
 
-// targets returns the saved analysis, or computes and saves a new one.
-func (a *app) targets(ctx context.Context, p planner.Profile, refresh bool) ([]planner.Target, error) {
-	if p.Goal.IsZero() {
-		return nil, fmt.Errorf("no goal yet: run `skillpath goal set \"<role, project or stack>\"`")
-	}
-	if !refresh {
-		saved, err := a.store.Targets(ctx, p.ID)
-		if err != nil || len(saved) > 0 {
-			return saved, err
-		}
-	}
-	req, err := a.request(ctx, p)
-	if err != nil {
-		return nil, err
-	}
-	res, err := a.advisor.Targets(ctx, req)
-	if err != nil {
-		return nil, err
-	}
-	reportSource(a, res)
-	return res.Value, a.store.ReplaceTargets(ctx, p.ID, res.Value)
-}
-
-// gaps computes the current gap from saved targets, skills and overrides.
+// gaps computes the current gap, asking the advisor if there is no saved
+// analysis, and reports who answered.
 func (a *app) gaps(ctx context.Context, p planner.Profile, refresh bool) ([]planner.Gap, error) {
-	targets, err := a.targets(ctx, p, refresh)
-	if err != nil {
-		return nil, err
-	}
-	have, err := a.store.Skills(ctx, p.ID)
-	if err != nil {
-		return nil, err
-	}
-	overrides, err := a.store.Overrides(ctx, p.ID)
-	if err != nil {
-		return nil, err
-	}
-	return planner.ComputeGaps(a.graph, targets, have, overrides), nil
+	gaps, notices, err := a.svc.Gaps(ctx, p, refresh)
+	a.reportNotices(notices)
+	return gaps, err
 }
 
 func (a *app) printGaps(p planner.Profile, gaps []planner.Gap) error {

@@ -109,15 +109,26 @@ git log --oneline -- .worklog/README.md
 - **Commits:** `4d54350`
 - **Looking back:** Same choice. It fixed the real problem I hit (a key exported in one shell, a command run in another), and `doctor` makes the setup checkable in one command. With more time I'd support the OS keychain as an option.
 
+### D8. Interactive terminal UI with Bubble Tea v2, on a shared service layer
+
+- **When:** 2026-12-08
+- **Area:** interface, architecture
+- **Context:** The CLI covers every capability, but a full flow is about fifteen commands, and the 10 to 20 second Claude calls only show a status line. I wanted a UI that feels closer to the apps I build at work, on a separate `bubble` branch so the plain CLI on `main` stays untouched.
+- **Options considered:** keep the CLI only; `tview` (widget toolkit, imperative); Bubble Tea v1; Bubble Tea v2 with Bubbles and Lip Gloss (`charm.land/*/v2`). For the code shared by both UIs: call the store and advisor from the TUI directly, or pull the workflows out of the Cobra commands into a package both use.
+- **Choice:** Bubble Tea v2 + Bubbles (table, spinner, text input, progress, help) + Lip Gloss, started with `skillpath tui`. A new `internal/service` package holds the workflows (set goal, gap analysis, rebuild path, complete step, progress), and both `internal/cli` and `internal/tui` call it. Claude calls run as `tea.Cmd`s, so the UI keeps a spinner going and shows the fallback notice when the rules take over. Three screens: Profile, Gap analysis, Learning path (progress bar, replan summary, step detail).
+- **Why:** Bubble Tea is the Elm architecture (model, update, view), which maps directly to how I think in React with reducers, so it was the fastest way for me to read and review the UI code. v2 is current, and its declarative `View` (alt screen and window title as fields) is cleaner than v1's program options. The service layer keeps the two UIs from drifting: a fix to replanning lands in both, and the CLI commands got shorter.
+- **Agent's role:** I chose Bubble Tea and Bubbles. The agent proposed the service extraction and the screen layout, wrote a headless test that drives the model through the whole flow offline, and rendered screenshots with VHS to find layout bugs (an empty skills table, a step panel pushed off screen) before I saw them.
+- **Commits:** (see `Decision: D8` trailer)
+- **Looking back:** Same choice. The headless test pattern (feed key messages to `Update`, run the returned commands) made the TUI as testable as the rest; the cursor-blink timer was the one trap, solved by switching to the real cursor in tests.
+
 ## Anything else
 
 **Known limitations**
 - The skill graph has parent links but no prerequisites or levels, so offline ordering is a heuristic (higher required level first, parents before children).
-- Claude calls take 10 to 20 seconds each; there's no streaming progress beyond a status line.
+- Claude calls take 10 to 20 seconds each; the CLI shows a status line and the TUI a spinner, but neither streams partial results.
 - Hour estimates are rough (offline: 8 hours per level).
 - The CLI package has no tests of its own; the logic it calls (planner, store, advisor, config) does.
 
 **What I'd build next**
-- An interactive TUI with Bubble Tea on top of the same packages.
 - `skillpath coach "question"`: ask Claude about your current step, with your profile and path as context.
 - Export a path to Markdown to share with a mentor.

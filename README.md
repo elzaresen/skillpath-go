@@ -59,6 +59,26 @@ database, logs or output. `skillpath doctor` shows only its last four
 characters, and the CLI warns if a `.env` holding your key is readable by other
 users. `.env` is gitignored; never commit it.
 
+### Interactive UI (`skillpath tui`)
+
+```bash
+go run ./cmd/skillpath tui
+```
+
+A full-screen UI over the same database and settings: **Profile** (add or
+remove skills, set the goal), **Gap analysis** (analyse with Claude, drop or
+add skills) and **Learning path** (progress bar, replan summary, step detail).
+Claude calls run in the background with a spinner; if Claude is unavailable the
+footer says why and the offline rules are used.
+
+| Key | Action |
+| --- | --- |
+| `tab` / `shift+tab` | next / previous screen |
+| `a`, `x`, `g` | Profile: add skill (`Docker 3`), remove skill, set goal |
+| `r`, `x`, `+` | Gap: analyse, not interested, add a skill to the gap |
+| `enter`, `p` | Path: mark step done, build or replan |
+| `?`, `q` | all keys, quit |
+
 ### Where data lives
 
 Data is stored in `~/Library/Application Support/skillpath/skillpath.db` on
@@ -126,6 +146,8 @@ go vet ./...
 ```
 cmd/skillpath        entry point (signal-aware context)
 internal/cli         Cobra commands and terminal output
+internal/tui         Bubble Tea UI (skillpath tui)
+internal/service     workflows shared by the CLI and the TUI
 internal/skillgraph  embedded skill graph: lookup, aliases, ancestors
 internal/planner     domain types, rule-based gap analysis, path ordering, replanning
 internal/advisor     Advisor interface, Claude client, offline rules, fallback wrapper

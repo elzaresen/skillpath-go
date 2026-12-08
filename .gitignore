@@ -8,3 +8,4 @@
 !.env.example
 /demo/*.mp4
 /demo/*.gif
+/demo/*.png

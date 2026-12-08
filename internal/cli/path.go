@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"strconv"
@@ -9,7 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/elzaresen/skillpath-go/internal/planner"
-	"github.com/elzaresen/skillpath-go/internal/store"
+	"github.com/elzaresen/skillpath-go/internal/service"
 )
 
 func (a *app) pathCmd() *cobra.Command {
@@ -24,14 +23,10 @@ func (a *app) pathCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			steps, err := a.store.Steps(ctx, p.ID)
+			steps, notices, err := a.svc.Path(ctx, p)
+			a.reportNotices(notices)
 			if err != nil {
 				return err
-			}
-			if len(steps) == 0 {
-				if steps, _, err = a.rebuild(ctx, p, nil, false); err != nil {
-					return err
-				}
 			}
 			a.printPath(p, steps, details)
 			return nil
@@ -56,68 +51,19 @@ command prints exactly what changed.`,
 			if err != nil {
 				return err
 			}
-			current, err := a.store.Steps(ctx, p.ID)
+			res, notices, err := a.svc.Rebuild(ctx, p, refresh)
+			a.reportNotices(notices)
 			if err != nil {
 				return err
 			}
-			steps, diff, err := a.rebuild(ctx, p, current, refresh)
-			if err != nil {
-				return err
-			}
-			overrides, err := a.store.Overrides(ctx, p.ID)
-			if err != nil {
-				return err
-			}
-			targets, err := a.store.Targets(ctx, p.ID)
-			if err != nil {
-				return err
-			}
-			why := map[int]string{}
-			for _, t := range targets {
-				why[t.SkillID] = "you already have the level the goal needs"
-			}
-			for _, o := range overrides {
-				if o.Action == planner.OverrideRemove {
-					why[o.SkillID] = "you removed it from the gap"
-				}
-			}
-			a.printDiff(diff, why)
+			a.printDiff(res.Diff, res.RemovedWhy)
 			fmt.Fprintln(a.out)
-			a.printPath(p, steps, false)
+			a.printPath(p, res.Steps, false)
 			return nil
 		},
 	}
 	cmd.Flags().BoolVar(&refresh, "refresh", false, "also re-run the gap analysis for an unchanged goal")
 	return cmd
-}
-
-// rebuild generates fresh steps for the current gap and merges them with the
-// existing path, keeping completed steps.
-func (a *app) rebuild(ctx context.Context, p planner.Profile, current []planner.Step, refresh bool) ([]planner.Step, planner.Diff, error) {
-	gaps, err := a.gaps(ctx, p, refresh)
-	if err != nil {
-		return nil, planner.Diff{}, err
-	}
-	var fresh []planner.Step
-	if len(gaps) > 0 {
-		req, err := a.request(ctx, p)
-		if err != nil {
-			return nil, planner.Diff{}, err
-		}
-		res, err := a.advisor.Steps(ctx, req, gaps)
-		if err != nil {
-			return nil, planner.Diff{}, err
-		}
-		reportSource(a, res)
-		fresh = res.Value
-	}
-	steps, diff := planner.Replan(current, fresh)
-	if err := a.store.SavePath(ctx, p.ID, steps); err != nil {
-		return nil, diff, err
-	}
-	// Reload so new steps carry their database IDs.
-	steps, err = a.store.Steps(ctx, p.ID)
-	return steps, diff, err
 }
 
 func (a *app) doneCmd() *cobra.Command {
@@ -135,13 +81,8 @@ func (a *app) doneCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			st, err := a.store.CompleteStep(ctx, p.ID, n, a.now())
-			switch {
-			case errors.Is(err, store.ErrNotFound):
-				return fmt.Errorf("there is no step %d; see `skillpath path`", n)
-			case errors.Is(err, store.ErrExists):
-				return fmt.Errorf("step %d is already done", n)
-			case err != nil:
+			st, err := a.svc.Complete(ctx, p, n)
+			if err != nil {
 				return err
 			}
 			fmt.Fprintf(a.out, "✓ Step %d done: %s\n", n, st.Title)
@@ -186,7 +127,7 @@ func (a *app) printNext(steps []planner.Step) {
 		fmt.Fprintln(a.out, "🎉 Path complete. Set a new goal with `skillpath goal set`.")
 		return
 	}
-	done, total, doneHours, totalHours := progress(steps)
+	done, total, doneHours, totalHours := service.Progress(steps)
 	fmt.Fprintf(a.out, "Next → %d. %s (~%dh)\n", next.Position, next.Title, next.Hours)
 	fmt.Fprintf(a.out, "  %s\n\n", next.Detail)
 	fmt.Fprintf(a.out, "Progress: %d/%d steps, %d/%d hours\n", done, total, doneHours, totalHours)
@@ -212,7 +153,7 @@ func (a *app) printPath(p planner.Profile, steps []planner.Step, details bool) {
 			fmt.Fprintf(a.out, "        %s\n", s.Detail)
 		}
 	}
-	done, total, doneHours, totalHours := progress(steps)
+	done, total, doneHours, totalHours := service.Progress(steps)
 	fmt.Fprintf(a.out, "\nProgress: %d/%d steps, %d/%d hours\n", done, total, doneHours, totalHours)
 }
 
@@ -244,16 +185,4 @@ func (a *app) printDiff(d planner.Diff, removedWhy map[int]string) {
 	}
 	fmt.Fprintf(a.out, "  = kept    %d open step(s)\n", len(d.Kept))
 	fmt.Fprintf(a.out, "  ✓ kept    %d completed step(s)\n", len(d.Done))
-}
-
-func progress(steps []planner.Step) (done, total, doneHours, totalHours int) {
-	for _, s := range steps {
-		total++
-		totalHours += s.Hours
-		if s.Status == planner.StepDone {
-			done++
-			doneHours += s.Hours
-		}
-	}
-	return
 }
