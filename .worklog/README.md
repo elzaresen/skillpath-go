@@ -118,7 +118,7 @@ git log --oneline -- .worklog/README.md
 - **Choice:** Bubble Tea v2 + Bubbles (table, spinner, text input, progress, help) + Lip Gloss, started with `skillpath tui`. A new `internal/service` package holds the workflows (set goal, gap analysis, rebuild path, complete step, progress), and both `internal/cli` and `internal/tui` call it. Claude calls run as `tea.Cmd`s, so the UI keeps a spinner going and shows the fallback notice when the rules take over. Three screens: Profile, Gap analysis, Learning path (progress bar, replan summary, step detail).
 - **Why:** Bubble Tea is the Elm architecture (model, update, view), which maps directly to how I think in React with reducers, so it was the fastest way for me to read and review the UI code. v2 is current, and its declarative `View` (alt screen and window title as fields) is cleaner than v1's program options. The service layer keeps the two UIs from drifting: a fix to replanning lands in both, and the CLI commands got shorter.
 - **Agent's role:** I chose Bubble Tea and Bubbles. The agent proposed the service extraction and the screen layout, wrote a headless test that drives the model through the whole flow offline, and rendered screenshots with VHS to find layout bugs (an empty skills table, a step panel pushed off screen) before I saw them.
-- **Commits:** (see `Decision: D8` trailer)
+- **Commits:** `dc887f0`
 - **Looking back:** Same choice. The headless test pattern (feed key messages to `Update`, run the returned commands) made the TUI as testable as the rest; the cursor-blink timer was the one trap, solved by switching to the real cursor in tests.
 
 ## Anything else
