@@ -21,7 +21,7 @@ git log --oneline -- .worklog/README.md
 | Interface (API, CLI, UI, other) | CLI (`skillpath`, built with Cobra) |
 | Coding agent(s) and model(s) | Claude Code, Claude Opus 5.5 |
 | LLM used in the agent feature | Claude Opus 5.5 (`claude-opus-5-5`) via the official Anthropic Go SDK |
-| Extensions built, if any | _filled in as they land_ |
+| Extensions built, if any | Multiple profiles with `profile use`; skill-graph browser (`skill graph`); per-user API key via `.env` + `doctor` command; scripted, reproducible demo recording (`demo/demo.tape`) |
 
 ## Decisions
 
@@ -35,7 +35,7 @@ git log --oneline -- .worklog/README.md
 - **Why:** (a) puts much of the visible code in my home stack, which risks the entry looking off-stack. (b) is valid Go, but a lot of the time and code would go to templates and CSS. A CLI is where Go is most at home (`docker`, `kubectl`, `gh`), keeps every hour on Go itself, and demos clearly in a terminal. Trade-off: less visual polish in the video; an interactive TUI (Bubble Tea) is the planned extension if time allows.
 - **Agent's role:** The agent first proposed (b). When I asked whether a CLI would work, it compared the two on build time, idiomatic-Go score and deadline risk, and switched its recommendation to (c). I made the call.
 - **Commits:** `7a2eed2`, `5383919`
-- **Looking back:** _to fill in after the demo_
+- **Looking back:** Same choice. The whole demo fits in a terminal, and nearly all my time went into Go rather than HTML. With more time I'd add the Bubble Tea TUI on top of the same packages, not replace the CLI.
 
 ### D2. Cobra for the command tree
 
@@ -47,7 +47,7 @@ git log --oneline -- .worklog/README.md
 - **Why:** It is the de-facto standard for Go CLIs (used by `kubectl`, `gh`, `hugo`), gives nested subcommands, persistent flags, help text and shell completion for free. `flag` would mean hand-writing subcommand dispatch. Trade-off: one dependency.
 - **Agent's role:** Agent proposed Cobra with the reasoning above; I accepted.
 - **Commits:** `5383919`
-- **Looking back:** _to fill in_
+- **Looking back:** Same choice. Persistent flags (`--profile`, `--offline`, `--llm-timeout`, `--env-file`) and nested commands came for free. The one surprise: flag defaults are read when the command tree is built, before `.env` is loaded, so settings from `.env` had to be applied in `PersistentPreRunE` unless the flag was set explicitly (D7).
 
 ### D3. Embed the skill graph with `go:embed` and validate it at load
 
@@ -59,7 +59,7 @@ git log --oneline -- .worklog/README.md
 - **Why:** the binary works from any directory with no setup, and the graph is reference data, not user data, so it doesn't belong in the DB. Trade-off: changing the graph means rebuilding.
 - **Agent's role:** The agent checked the file's integrity first (100 skills, 40 roots, all parents exist, max depth 2) and pointed out the odd parents (Kotlin under Android, Jest under JavaScript), which the code treats as data, not as errors.
 - **Commits:** `dcf9cf9`
-- **Looking back:** _to fill in_
+- **Looking back:** Same choice. Validating the graph at load made the odd parts of the data visible early. With more time I'd let the graph carry prerequisites (not just parents), since parent links say little about learning order.
 
 ### D4. SQLite through the pure-Go `modernc.org/sqlite` driver
 
@@ -71,7 +71,7 @@ git log --oneline -- .worklog/README.md
 - **Why:** relational data with real constraints (`CHECK` on levels, cascading deletes) and transactions, a single file with nothing to install, and no cgo, so `go install` works on any machine. Postgres would add a server to run for a CLI. Trade-off: the pure-Go driver compiles slowly the first time and is a little slower than cgo, which doesn't matter here.
 - **Agent's role:** Agent proposed it; I accepted.
 - **Commits:** `11d7c6f`
-- **Looking back:** _to fill in_
+- **Looking back:** Same choice; transactions made "complete a step and raise the skill level" one atomic operation. The cost showed up in tests: the first build of the pure-Go driver took minutes. With more time I'd add proper versioned migrations instead of one idempotent schema file.
 
 ### D5. Replanning keeps completed steps and reports a diff
 
@@ -83,7 +83,7 @@ git log --oneline -- .worklog/README.md
 - **Why:** progress is never lost, the user sees exactly what changed and why, and keeping it pure makes it trivial to test. Trade-off: an open step's custom text can change when it is regenerated.
 - **Agent's role:** Agent designed and tested it; I reviewed the demo output.
 - **Commits:** `8ef9411`, `a0588f5`
-- **Looking back:** _to fill in_
+- **Looking back:** Same core idea, but the first version of the diff was misleading: testing with real Claude output showed a skill I had removed myself listed as "no longer needed", and a skill raised past a completed level shown as "added". The diff now says why each step changed (`a0588f5`). I'd write a CLI-level test for that output next.
 
 ### D6. Agent feature: Claude behind an interface, with an offline rules fallback
 
@@ -95,7 +95,7 @@ git log --oneline -- .worklog/README.md
 - **Why:** the CLI never breaks because of the LLM, and the user always knows which brain answered. With Claude, reasons and steps are personalised to existing skills ("your TypeScript interfaces map to Go interfaces"); without it, the user still gets a correct, ordered path. Trade-off: two code paths to maintain, kept small by sharing domain types.
 - **Agent's role:** Agent wrote the advisor and a fake Claude server (`httptest`) to test each failure mode without network or keys.
 - **Commits:** `0ec2b4c`
-- **Looking back:** _to fill in_
+- **Looking back:** Same choice; this is the part I'm happiest with. Testing with a real key confirmed both paths: personalised answers in 10 to 20 seconds, and clear fallbacks for a timeout and a rejected key. Two lessons: Go's `httptest` servers that never answer must be released in `t.Cleanup` or `Close` blocks the test forever; and validating the LLM's output against the graph matters, because answers are data, not truth.
 
 ### D7. Users bring their own Anthropic key through a `.env` file
 
@@ -107,8 +107,17 @@ git log --oneline -- .worklog/README.md
 - **Why:** `.env` is the convention most developers already know from Node/Next.js, works the same on every OS, and keeps the key out of the database, which the hackathon rules forbid (no secrets in stored data). Shell variables still win, so CI and one-off overrides work. The keychain is safer but platform-specific and slower to build in the time left. Trade-off: the key sits in a plain file, so the CLI checks its permissions.
 - **Agent's role:** I asked for per-user keys via an env file; the agent chose the load order and precedence, added the masked key source to a `doctor` command and the permission warning.
 - **Commits:** `4d54350`
-- **Looking back:** _to fill in_
+- **Looking back:** Same choice. It fixed the real problem I hit (a key exported in one shell, a command run in another), and `doctor` makes the setup checkable in one command. With more time I'd support the OS keychain as an option.
 
 ## Anything else
 
-_Known limitations and next steps are added at the end._
+**Known limitations**
+- The skill graph has parent links but no prerequisites or levels, so offline ordering is a heuristic (higher required level first, parents before children).
+- Claude calls take 10 to 20 seconds each; there's no streaming progress beyond a status line.
+- Hour estimates are rough (offline: 8 hours per level).
+- The CLI package has no tests of its own; the logic it calls (planner, store, advisor, config) does.
+
+**What I'd build next**
+- An interactive TUI with Bubble Tea on top of the same packages.
+- `skillpath coach "question"`: ask Claude about your current step, with your profile and path as context.
+- Export a path to Markdown to share with a mentor.
