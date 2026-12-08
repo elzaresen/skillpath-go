@@ -17,6 +17,7 @@ import (
 	"github.com/elzaresen/skillpath-go/internal/advisor"
 	"github.com/elzaresen/skillpath-go/internal/config"
 	"github.com/elzaresen/skillpath-go/internal/planner"
+	"github.com/elzaresen/skillpath-go/internal/service"
 	"github.com/elzaresen/skillpath-go/internal/skillgraph"
 	"github.com/elzaresen/skillpath-go/internal/store"
 )
@@ -27,6 +28,7 @@ type app struct {
 	graph       *skillgraph.Graph
 	store       *store.Store
 	advisor     *advisor.Resilient
+	svc         *service.Service
 	now         func() time.Time
 	env         config.Loaded
 
@@ -95,6 +97,7 @@ Quick start:
 		a.nextCmd(),
 		a.replanCmd(),
 		a.doctorCmd(),
+		a.tuiCmd(),
 	)
 	return root
 }
@@ -134,6 +137,7 @@ func (a *app) setup(cmd *cobra.Command, _ []string) error {
 	default:
 		a.advisor.Primary = advisor.NewClaude(g)
 	}
+	a.svc = &service.Service{Graph: g, Store: a.store, Advisor: a.advisor, Now: a.now}
 	return nil
 }
 
@@ -165,30 +169,18 @@ func (a *app) loadEnv(cmd *cobra.Command) error {
 
 // currentProfile resolves --profile or the active profile.
 func (a *app) currentProfile(ctx context.Context) (planner.Profile, error) {
-	name := a.profile
-	if name == "" {
-		var err error
-		if name, err = a.store.ActiveProfile(ctx); errors.Is(err, store.ErrNotFound) {
-			return planner.Profile{}, errors.New("no profile yet: run `skillpath profile create <name>`")
-		} else if err != nil {
-			return planner.Profile{}, err
+	return a.svc.Profile(ctx, a.profile)
+}
+
+// reportNotices tells the user whether Claude or the offline rules answered.
+func (a *app) reportNotices(notices []service.Notice) {
+	for _, n := range notices {
+		if n.Fallback != nil {
+			fmt.Fprintf(a.errOut, "⚠ Claude unavailable: %v. Using offline rules.\n", n.Fallback)
+			continue
 		}
+		fmt.Fprintf(a.errOut, "✦ personalised by Claude (%s)\n", advisor.DefaultModel)
 	}
-	return a.store.Profile(ctx, name)
-}
-
-func (a *app) request(ctx context.Context, p planner.Profile) (advisor.Request, error) {
-	skills, err := a.store.Skills(ctx, p.ID)
-	return advisor.Request{Profile: p, Skills: skills}, err
-}
-
-// reportSource tells the user whether Claude or the offline rules answered.
-func reportSource[T any](a *app, r advisor.Result[T]) {
-	if r.Degraded() {
-		fmt.Fprintf(a.errOut, "⚠ Claude unavailable: %v. Using offline rules.\n", r.FallbackReason)
-		return
-	}
-	fmt.Fprintf(a.errOut, "✦ personalised by Claude (%s)\n", advisor.DefaultModel)
 }
 
 // configDir is where skillpath keeps its database and optional .env file.

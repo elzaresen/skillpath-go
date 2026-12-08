@@ -20,6 +20,8 @@ go run ./cmd/skillpath --help
 ## Layout
 - `cmd/skillpath` — main: wires context + signal handling, runs the CLI.
 - `internal/cli` — Cobra commands and terminal output.
+- `internal/tui` — Bubble Tea v2 UI (`skillpath tui`): model, update, view; Claude calls run as `tea.Cmd`s.
+- `internal/service` — workflows shared by the CLI and the TUI (goal, gaps, rebuild path, complete step). Put new workflow logic here, not in a UI package.
 - `internal/skillgraph` — loads the embedded skill tree, name lookup, ancestors.
 - `internal/store` — SQLite persistence (pure-Go `modernc.org/sqlite`).
 - `internal/planner` — domain types plus rule-based gap analysis, path ordering and replanning.

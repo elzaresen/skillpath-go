@@ -114,8 +114,8 @@ var targetsSchema = object(map[string]any{
 
 var stepsSchema = object(map[string]any{
 	"steps": map[string]any{"type": "array", "items": object(map[string]any{
-		"skill_id": intType, "title": strType, "detail": strType, "hours": intType,
-	}, "skill_id", "title", "detail", "hours")},
+		"skill_id": intType, "skill_name": strType, "title": strType, "detail": strType, "hours": intType,
+	}, "skill_id", "skill_name", "title", "detail", "hours")},
 }, "steps")
 
 // Targets implements Advisor.
@@ -166,14 +166,16 @@ func (c *Claude) Steps(ctx context.Context, req Request, gaps []planner.Gap) ([]
 	}
 	var out struct {
 		Steps []struct {
-			SkillID int    `json:"skill_id"`
-			Title   string `json:"title"`
-			Detail  string `json:"detail"`
-			Hours   int    `json:"hours"`
+			SkillID   int    `json:"skill_id"`
+			SkillName string `json:"skill_name"`
+			Title     string `json:"title"`
+			Detail    string `json:"detail"`
+			Hours     int    `json:"hours"`
 		} `json:"steps"`
 	}
 	instruction := "Write a learning path that closes every gap below, exactly one step per gap skill, in the order the developer should learn them " +
-		"(foundations first, and use what they already know to go faster). Estimate hours realistically for their experience.\n\nDeveloper:\n"
+		"(foundations first, and use what they already know to go faster). Estimate hours realistically for their experience. " +
+		"For each step, copy skill_id and skill_name exactly from the gap it closes; skill_id is not the step number.\n\nDeveloper:\n"
 	if err := c.ask(ctx, instruction+string(prompt), stepsSchema, &out); err != nil {
 		return nil, err
 	}
@@ -186,7 +188,16 @@ func (c *Claude) Steps(ctx context.Context, req Request, gaps []planner.Gap) ([]
 	for _, s := range out.Steps {
 		gap, ok := byID[s.SkillID]
 		if !ok {
-			continue // not a gap, or already used
+			// A wrong ID (for example the step number) with the right name is
+			// recoverable; anything else is not a gap or is already used.
+			sk, err := c.graph.Find(s.SkillName)
+			if err != nil {
+				continue
+			}
+			if gap, ok = byID[sk.ID]; !ok {
+				continue
+			}
+			s.SkillID = sk.ID
 		}
 		delete(byID, s.SkillID)
 		steps = append(steps, planner.Step{
