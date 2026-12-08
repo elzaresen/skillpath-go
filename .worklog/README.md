@@ -97,6 +97,18 @@ git log --oneline -- .worklog/README.md
 - **Commits:** `0ec2b4c`
 - **Looking back:** _to fill in_
 
+### D7. Users bring their own Anthropic key through a `.env` file
+
+- **When:** 2026-12-08
+- **Area:** configuration, security
+- **Context:** Testing with a real key showed that `export` in one shell is fragile: a command run from another shell silently fell back to the offline rules. Every user (and every judge) should be able to plug in their own key once and have it picked up.
+- **Options considered:** environment variable only; a `skillpath config set-key` command that stores the key in the SQLite DB; a `.env` file loaded at startup; the OS keychain.
+- **Choice:** `.env` files read with `joho/godotenv`, in this order, never overriding variables already set in the shell: `--env-file PATH` (must exist) or else `./.env`, then `.env` in the skillpath config dir. `skillpath doctor` shows which source provided the key (masked to the last 4 characters) and warns if the file is readable by other users. `.env.example` documents the variables; `.env` stays gitignored.
+- **Why:** `.env` is the convention most developers already know from Node/Next.js, works the same on every OS, and keeps the key out of the database, which the hackathon rules forbid (no secrets in stored data). Shell variables still win, so CI and one-off overrides work. The keychain is safer but platform-specific and slower to build in the time left. Trade-off: the key sits in a plain file, so the CLI checks its permissions.
+- **Agent's role:** I asked for per-user keys via an env file; the agent chose the load order and precedence, added the masked key source to a `doctor` command and the permission warning.
+- **Commits:** _filled in after commit_
+- **Looking back:** _to fill in_
+
 ## Anything else
 
 _Known limitations and next steps are added at the end._

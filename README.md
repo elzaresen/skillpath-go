@@ -22,19 +22,48 @@ go build -o skillpath ./cmd/skillpath
 ./skillpath --help
 ```
 
-### Turn on the agent feature (optional)
+### Use your own Anthropic API key (optional)
 
-Without credentials everything works with offline rules. To let Claude
-personalise the analysis, export an Anthropic API key in your shell. It is read
-from the environment only and never stored.
+Without a key everything works with offline rules. To let Claude personalise
+the gap analysis and learning path, use your own key:
 
-```bash
-export ANTHROPIC_API_KEY=...   # from console.anthropic.com
-```
+1. **Get a key.** Sign in at [console.anthropic.com](https://console.anthropic.com),
+   add a few dollars of credit under **Billing** (API usage is billed separately
+   from a claude.ai subscription; each Claude call here costs a few cents), then
+   **API Keys → Create Key**. Copy it right away: the Console shows it only once.
+2. **Put it in a `.env` file** next to where you run `skillpath`:
+
+   ```bash
+   cp .env.example .env
+   chmod 600 .env          # only you can read it
+   ```
+
+   Then edit `.env` and set `ANTHROPIC_API_KEY=sk-ant-...`.
+3. **Check it's picked up:**
+
+   ```bash
+   ./skillpath doctor
+   # Claude:      on, key …a1b2 from .env
+   ```
+
+**Where `skillpath` looks for the key**, first match wins:
+
+| Order | Source | Use it when |
+|---|---|---|
+| 1 | Variables already set in your shell (`export ANTHROPIC_API_KEY=...`) | One-off runs, CI |
+| 2 | The file given with `--env-file PATH` (it must exist), otherwise `./.env` in the current directory | Working in this repo |
+| 3 | `.env` in the skillpath config dir (`~/Library/Application Support/skillpath/.env` on macOS) | Using `skillpath` from anywhere |
+
+The key is only read from the environment: it is never written to the
+database, logs or output. `skillpath doctor` shows only its last four
+characters, and the CLI warns if a `.env` holding your key is readable by other
+users. `.env` is gitignored; never commit it.
+
+### Where data lives
 
 Data is stored in `~/Library/Application Support/skillpath/skillpath.db` on
-macOS (your OS's user config dir elsewhere). Override it with `--db` or
-`SKILLPATH_DB`.
+macOS (your OS's user config dir elsewhere). Override it with `--db`, or with
+`SKILLPATH_DB` in your shell or `.env`.
 
 ## Walkthrough: the five core capabilities
 
@@ -101,6 +130,7 @@ internal/skillgraph  embedded skill graph: lookup, aliases, ancestors
 internal/planner     domain types, rule-based gap analysis, path ordering, replanning
 internal/advisor     Advisor interface, Claude client, offline rules, fallback wrapper
 internal/store       SQLite persistence
+internal/config      .env loading for the API key and SKILLPATH_* settings
 ```
 
 Agent configuration for the coding agent used to build this lives in [`CLAUDE.md`](CLAUDE.md).

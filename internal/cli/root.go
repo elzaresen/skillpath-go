@@ -15,6 +15,7 @@ import (
 
 	"github.com/elzaresen/skillpath-go"
 	"github.com/elzaresen/skillpath-go/internal/advisor"
+	"github.com/elzaresen/skillpath-go/internal/config"
 	"github.com/elzaresen/skillpath-go/internal/planner"
 	"github.com/elzaresen/skillpath-go/internal/skillgraph"
 	"github.com/elzaresen/skillpath-go/internal/store"
@@ -27,8 +28,10 @@ type app struct {
 	store       *store.Store
 	advisor     *advisor.Resilient
 	now         func() time.Time
+	env         config.Loaded
 
 	// flags
+	envFile    string
 	dbPath     string
 	profile    string
 	offline    bool
@@ -76,8 +79,9 @@ Quick start:
 		},
 	}
 	f := root.PersistentFlags()
-	f.StringVar(&a.dbPath, "db", envOr("SKILLPATH_DB", defaultDBPath()), "SQLite database file (env SKILLPATH_DB)")
-	f.StringVarP(&a.profile, "profile", "p", os.Getenv("SKILLPATH_PROFILE"), "profile to act on (default: the active profile)")
+	f.StringVar(&a.envFile, "env-file", "", "read settings such as ANTHROPIC_API_KEY from this file (default: ./.env, then .env in the config dir)")
+	f.StringVar(&a.dbPath, "db", defaultDBPath(), "SQLite database file (env SKILLPATH_DB)")
+	f.StringVarP(&a.profile, "profile", "p", "", "profile to act on (env SKILLPATH_PROFILE; default: the active profile)")
 	f.BoolVar(&a.offline, "offline", false, "don't call Claude; use the offline rules")
 	f.DurationVar(&a.llmTimeout, "llm-timeout", 90*time.Second, "how long to wait for Claude before falling back")
 
@@ -90,11 +94,15 @@ Quick start:
 		a.doneCmd(),
 		a.nextCmd(),
 		a.replanCmd(),
+		a.doctorCmd(),
 	)
 	return root
 }
 
 func (a *app) setup(cmd *cobra.Command, _ []string) error {
+	if err := a.loadEnv(cmd); err != nil {
+		return err
+	}
 	g, err := skillgraph.Load(bytes.NewReader(skillpath.SkillsJSON))
 	if err != nil {
 		return err
@@ -122,9 +130,35 @@ func (a *app) setup(cmd *cobra.Command, _ []string) error {
 	case a.offline:
 		a.advisor.Disabled = errors.New("--offline is set")
 	case os.Getenv("ANTHROPIC_API_KEY") == "" && os.Getenv("ANTHROPIC_AUTH_TOKEN") == "":
-		a.advisor.Disabled = errors.New("ANTHROPIC_API_KEY is not set")
+		a.advisor.Disabled = errors.New("ANTHROPIC_API_KEY is not set (add it to a .env file, see `skillpath doctor`)")
 	default:
 		a.advisor.Primary = advisor.NewClaude(g)
+	}
+	return nil
+}
+
+// loadEnv reads .env files, then applies SKILLPATH_* settings for flags the
+// user didn't pass explicitly. Variables already set in the shell always win.
+func (a *app) loadEnv(cmd *cobra.Command) error {
+	files, required := config.DefaultEnvFiles(configDir()), false
+	if a.envFile != "" {
+		files, required = []string{a.envFile}, true
+	}
+	var err error
+	if a.env, err = config.LoadEnv(files, required); err != nil {
+		return err
+	}
+	for _, f := range a.env.Files {
+		if f.TooOpen && a.env.SourceOf("ANTHROPIC_API_KEY") == f.Path {
+			fmt.Fprintf(a.errOut, "⚠ %s holds your API key and other users can read it; run: chmod 600 %q\n", f.Path, f.Path)
+		}
+	}
+	flags := cmd.Flags()
+	if v := os.Getenv("SKILLPATH_DB"); v != "" && !flags.Changed("db") {
+		a.dbPath = v
+	}
+	if v := os.Getenv("SKILLPATH_PROFILE"); v != "" && !flags.Changed("profile") {
+		a.profile = v
 	}
 	return nil
 }
@@ -157,17 +191,13 @@ func reportSource[T any](a *app, r advisor.Result[T]) {
 	fmt.Fprintf(a.errOut, "✦ personalised by Claude (%s)\n", advisor.DefaultModel)
 }
 
-func defaultDBPath() string {
+// configDir is where skillpath keeps its database and optional .env file.
+func configDir() string {
 	dir, err := os.UserConfigDir()
 	if err != nil {
-		return "skillpath.db"
+		return "."
 	}
-	return filepath.Join(dir, "skillpath", "skillpath.db")
+	return filepath.Join(dir, "skillpath")
 }
 
-func envOr(key, fallback string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
-	}
-	return fallback
-}
+func defaultDBPath() string { return filepath.Join(configDir(), "skillpath.db") }

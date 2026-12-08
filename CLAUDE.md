@@ -24,3 +24,4 @@ go run ./cmd/skillpath --help
 - `internal/store` — SQLite persistence (pure-Go `modernc.org/sqlite`).
 - `internal/planner` — domain types plus rule-based gap analysis, path ordering and replanning.
 - `internal/advisor` — `Advisor` interface, Claude implementation, rule-based implementation, and the fallback wrapper.
+- `internal/config` — `.env` loading (shell variables win), key masking.
