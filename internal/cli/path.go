@@ -64,7 +64,24 @@ command prints exactly what changed.`,
 			if err != nil {
 				return err
 			}
-			a.printDiff(diff)
+			overrides, err := a.store.Overrides(ctx, p.ID)
+			if err != nil {
+				return err
+			}
+			targets, err := a.store.Targets(ctx, p.ID)
+			if err != nil {
+				return err
+			}
+			why := map[int]string{}
+			for _, t := range targets {
+				why[t.SkillID] = "you already have the level the goal needs"
+			}
+			for _, o := range overrides {
+				if o.Action == planner.OverrideRemove {
+					why[o.SkillID] = "you removed it from the gap"
+				}
+			}
+			a.printDiff(diff, why)
 			fmt.Fprintln(a.out)
 			a.printPath(p, steps, false)
 			return nil
@@ -199,17 +216,31 @@ func (a *app) printPath(p planner.Profile, steps []planner.Step, details bool) {
 	fmt.Fprintf(a.out, "\nProgress: %d/%d steps, %d/%d hours\n", done, total, doneHours, totalHours)
 }
 
-func (a *app) printDiff(d planner.Diff) {
+// printDiff shows what replanning changed. removedWhy explains, per skill, why
+// an open step was dropped; skills not in it are no longer needed by the goal.
+func (a *app) printDiff(d planner.Diff, removedWhy map[int]string) {
 	if !d.Changed() {
 		fmt.Fprintln(a.out, "Path is up to date: nothing added or removed.")
 		return
 	}
+	completed := map[int]bool{}
+	for _, s := range d.Done {
+		completed[s.SkillID] = true
+	}
 	fmt.Fprintln(a.out, "Path changed:")
 	for _, s := range d.Added {
-		fmt.Fprintf(a.out, "  + added   %s (to %s)\n", a.graph.Name(s.SkillID), planner.LevelName(s.TargetLevel))
+		verb := "added  "
+		if completed[s.SkillID] {
+			verb = "raised " // a completed step already covered a lower level
+		}
+		fmt.Fprintf(a.out, "  + %s %s (to %s)\n", verb, a.graph.Name(s.SkillID), planner.LevelName(s.TargetLevel))
 	}
 	for _, s := range d.Removed {
-		fmt.Fprintf(a.out, "  - removed %s (no longer needed)\n", a.graph.Name(s.SkillID))
+		why, ok := removedWhy[s.SkillID]
+		if !ok {
+			why = "the goal doesn't need it"
+		}
+		fmt.Fprintf(a.out, "  - removed %s (%s)\n", a.graph.Name(s.SkillID), why)
 	}
 	fmt.Fprintf(a.out, "  = kept    %d open step(s)\n", len(d.Kept))
 	fmt.Fprintf(a.out, "  ✓ kept    %d completed step(s)\n", len(d.Done))

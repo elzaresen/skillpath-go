@@ -17,7 +17,7 @@ learning Go. Decisions and the reasoning behind them are in
 You need Go 1.27 or newer (`brew install go`). No database server or C compiler is required.
 
 ```bash
-git clone <this repo> && cd skillpath-go
+git clone https://github.com/elzaresen/skillpath-go.git && cd skillpath-go
 go build -o skillpath ./cmd/skillpath
 ./skillpath --help
 ```
