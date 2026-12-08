@@ -116,6 +116,28 @@ func TestClaudeStepsFillsSkippedGaps(t *testing.T) {
 	}
 }
 
+func TestClaudeStepsRecoversWrongIDByName(t *testing.T) {
+	g := graph(t)
+	gaps := []planner.Gap{{SkillID: 52, Have: 0, Need: 4}, {SkillID: 13, Have: 1, Need: 3}}
+	// Claude numbered the steps instead of copying the skill IDs.
+	srv, _ := fakeClaude(t, 200, `{"steps":[
+		{"skill_id":1,"skill_name":"`+g.Name(13)+`","title":"Containers","detail":"d","hours":6},
+		{"skill_id":2,"skill_name":"`+g.Name(52)+`","title":"Go","detail":"d","hours":30}]}`, "end_turn")
+
+	steps, err := newClaude(t, g, srv.URL).Steps(context.Background(), req, gaps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(steps) != 2 || steps[0].SkillID != 13 || steps[1].SkillID != 52 {
+		t.Fatalf("steps = %+v", steps)
+	}
+	for _, s := range steps {
+		if s.Source != planner.SourceClaude {
+			t.Errorf("step %d source = %s", s.Position, s.Source)
+		}
+	}
+}
+
 func TestResilientFallsBack(t *testing.T) {
 	g := graph(t)
 	tests := []struct {
