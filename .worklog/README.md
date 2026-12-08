@@ -82,7 +82,7 @@ git log --oneline -- .worklog/README.md
 - **Choice:** the last one. `planner.Replan` is a pure function that returns the new path plus a `Diff`; `skillpath replan` prints the diff. Completing a step also raises the user's skill level, so the next gap analysis naturally stops listing it.
 - **Why:** progress is never lost, the user sees exactly what changed and why, and keeping it pure makes it trivial to test. Trade-off: an open step's custom text can change when it is regenerated.
 - **Agent's role:** Agent designed and tested it; I reviewed the demo output.
-- **Commits:** `8ef9411`
+- **Commits:** `8ef9411`, `a0588f5`
 - **Looking back:** _to fill in_
 
 ### D6. Agent feature: Claude behind an interface, with an offline rules fallback
@@ -106,7 +106,7 @@ git log --oneline -- .worklog/README.md
 - **Choice:** `.env` files read with `joho/godotenv`, in this order, never overriding variables already set in the shell: `--env-file PATH` (must exist) or else `./.env`, then `.env` in the skillpath config dir. `skillpath doctor` shows which source provided the key (masked to the last 4 characters) and warns if the file is readable by other users. `.env.example` documents the variables; `.env` stays gitignored.
 - **Why:** `.env` is the convention most developers already know from Node/Next.js, works the same on every OS, and keeps the key out of the database, which the hackathon rules forbid (no secrets in stored data). Shell variables still win, so CI and one-off overrides work. The keychain is safer but platform-specific and slower to build in the time left. Trade-off: the key sits in a plain file, so the CLI checks its permissions.
 - **Agent's role:** I asked for per-user keys via an env file; the agent chose the load order and precedence, added the masked key source to a `doctor` command and the permission warning.
-- **Commits:** _filled in after commit_
+- **Commits:** `4d54350`
 - **Looking back:** _to fill in_
 
 ## Anything else
