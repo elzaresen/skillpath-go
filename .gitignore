@@ -1,0 +1,7 @@
+/skillpath
+/bin/
+*.db
+*.db-*
+.env
+.env.*
+.DS_Store
