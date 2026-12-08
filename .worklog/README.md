@@ -34,7 +34,7 @@ git log --oneline -- .worklog/README.md
 - **Choice:** (c) a CLI.
 - **Why:** (a) puts much of the visible code in my home stack, which risks the entry looking off-stack. (b) is valid Go, but a lot of the time and code would go to templates and CSS. A CLI is where Go is most at home (`docker`, `kubectl`, `gh`), keeps every hour on Go itself, and demos clearly in a terminal. Trade-off: less visual polish in the video; an interactive TUI (Bubble Tea) is the planned extension if time allows.
 - **Agent's role:** The agent first proposed (b). When I asked whether a CLI would work, it compared the two on build time, idiomatic-Go score and deadline risk, and switched its recommendation to (c). I made the call.
-- **Commits:** _see `git log --grep="Decision: D1"`_
+- **Commits:** `7a2eed2`, `5383919`
 - **Looking back:** _to fill in after the demo_
 
 ### D2. Cobra for the command tree
@@ -46,7 +46,7 @@ git log --oneline -- .worklog/README.md
 - **Choice:** Cobra.
 - **Why:** It is the de-facto standard for Go CLIs (used by `kubectl`, `gh`, `hugo`), gives nested subcommands, persistent flags, help text and shell completion for free. `flag` would mean hand-writing subcommand dispatch. Trade-off: one dependency.
 - **Agent's role:** Agent proposed Cobra with the reasoning above; I accepted.
-- **Commits:** _see `git log --grep="Decision: D2"`_
+- **Commits:** `5383919`
 - **Looking back:** _to fill in_
 
 ### D3. Embed the skill graph with `go:embed` and validate it at load
@@ -58,7 +58,7 @@ git log --oneline -- .worklog/README.md
 - **Choice:** embed it (`//go:embed skills.json` in the root package) and build an indexed, immutable `Graph` that rejects missing parents and duplicate IDs. Name lookup is case-insensitive with aliases (`go`→Golang, `k8s`→Kubernetes).
 - **Why:** the binary works from any directory with no setup, and the graph is reference data, not user data, so it doesn't belong in the DB. Trade-off: changing the graph means rebuilding.
 - **Agent's role:** The agent checked the file's integrity first (100 skills, 40 roots, all parents exist, max depth 2) and pointed out the odd parents (Kotlin under Android, Jest under JavaScript), which the code treats as data, not as errors.
-- **Commits:** _see `git log --grep="Decision: D3"`_
+- **Commits:** `dcf9cf9`
 - **Looking back:** _to fill in_
 
 ### D4. SQLite through the pure-Go `modernc.org/sqlite` driver
@@ -70,7 +70,7 @@ git log --oneline -- .worklog/README.md
 - **Choice:** SQLite via `modernc.org/sqlite`, standard `database/sql`, schema embedded and applied on open, one transaction for "complete step + raise skill level".
 - **Why:** relational data with real constraints (`CHECK` on levels, cascading deletes) and transactions, a single file with nothing to install, and no cgo, so `go install` works on any machine. Postgres would add a server to run for a CLI. Trade-off: the pure-Go driver compiles slowly the first time and is a little slower than cgo, which doesn't matter here.
 - **Agent's role:** Agent proposed it; I accepted.
-- **Commits:** _see `git log --grep="Decision: D4"`_
+- **Commits:** `11d7c6f`
 - **Looking back:** _to fill in_
 
 ### D5. Replanning keeps completed steps and reports a diff
@@ -82,7 +82,7 @@ git log --oneline -- .worklog/README.md
 - **Choice:** the last one. `planner.Replan` is a pure function that returns the new path plus a `Diff`; `skillpath replan` prints the diff. Completing a step also raises the user's skill level, so the next gap analysis naturally stops listing it.
 - **Why:** progress is never lost, the user sees exactly what changed and why, and keeping it pure makes it trivial to test. Trade-off: an open step's custom text can change when it is regenerated.
 - **Agent's role:** Agent designed and tested it; I reviewed the demo output.
-- **Commits:** _see `git log --grep="Decision: D5"`_
+- **Commits:** `8ef9411`
 - **Looking back:** _to fill in_
 
 ### D6. Agent feature: Claude behind an interface, with an offline rules fallback
@@ -94,7 +94,7 @@ git log --oneline -- .worklog/README.md
 - **Choice:** the interface + wrapper. Claude Opus 5.5 via the official Go SDK, structured outputs (JSON schema), low effort for CLI latency, a configurable timeout (`--llm-timeout`), 1 SDK retry, and server-side refusal fallbacks. Every answer is validated against the graph: invented skill IDs are dropped, levels clamped, skipped gaps filled by the rules. Any failure (no key, timeout, 4xx/5xx, refusal, cut-off or invalid answer) prints `⚠ Claude unavailable: <reason>. Using offline rules.` and the command still succeeds. Ctrl-C stops instead of falling back.
 - **Why:** the CLI never breaks because of the LLM, and the user always knows which brain answered. With Claude, reasons and steps are personalised to existing skills ("your TypeScript interfaces map to Go interfaces"); without it, the user still gets a correct, ordered path. Trade-off: two code paths to maintain, kept small by sharing domain types.
 - **Agent's role:** Agent wrote the advisor and a fake Claude server (`httptest`) to test each failure mode without network or keys.
-- **Commits:** _see `git log --grep="Decision: D6"`_
+- **Commits:** `0ec2b4c`
 - **Looking back:** _to fill in_
 
 ## Anything else
