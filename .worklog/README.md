@@ -119,13 +119,14 @@ git log --oneline -- .worklog/README.md
 - **Why:** Bubble Tea is the Elm architecture (model, update, view), which maps directly to how I think in React with reducers, so it was the fastest way for me to read and review the UI code. v2 is current, and its declarative `View` (alt screen and window title as fields) is cleaner than v1's program options. The service layer keeps the two UIs from drifting: a fix to replanning lands in both, and the CLI commands got shorter.
 - **Agent's role:** I chose Bubble Tea and Bubbles. The agent proposed the service extraction and the screen layout, wrote a headless test that drives the model through the whole flow offline, and rendered screenshots with VHS to find layout bugs (an empty skills table, a step panel pushed off screen) before I saw them.
 - **Commits:** `dc887f0`
-- **Looking back:** Same choice. The headless test pattern (feed key messages to `Update`, run the returned commands) made the TUI as testable as the rest; the cursor-blink timer was the one trap, solved by switching to the real cursor in tests.
+- **Looking back:** Same choice. The headless test pattern (feed key messages to `Update`, run the returned commands) made the TUI as testable as the rest; the cursor-blink timer was the one trap, solved by switching to the real cursor in tests. I liked the result enough to merge `bubble` into `main` on 2026-12-08 as the final change, so the TUI and the plain commands ship together.
 
 ## Anything else
 
 **Known limitations**
 - The skill graph has parent links but no prerequisites or levels, so offline ordering is a heuristic (higher required level first, parents before children).
 - Claude calls take 10 to 20 seconds each; the CLI shows a status line and the TUI a spinner, but neither streams partial results.
+- Claude's learning-path answer is sometimes rejected as not matching the gaps, and that call falls back to the offline rules (seen in 2 of 4 TUI recordings, not reproduced from the CLI). The fallback works as designed, but the cause isn't found yet.
 - Hour estimates are rough (offline: 8 hours per level).
 - The CLI package has no tests of its own; the logic it calls (planner, store, advisor, config) does.
 
